@@ -6,6 +6,12 @@
       <p class="page-subtitle">配置和运行详细的光伏热效应模拟</p>
     </div>
 
+    <!-- 计算引擎中心：五阶段流水线（能量平衡→光学特性→温升→减排→综合评估） -->
+    <EngineCenter />
+
+    <!-- AI分析报告：DeepSeek大模型解读计算结果 -->
+    <AiReportPanel />
+
     <!-- 主要内容区域 -->
     <div class="simulation-content">
       <!-- 左侧：模拟配置面板 -->
@@ -285,6 +291,8 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import EngineCenter from './EngineCenter.vue'
+import AiReportPanel from './AiReportPanel.vue'
 
 // 模拟类型
 const simulationTypes = [

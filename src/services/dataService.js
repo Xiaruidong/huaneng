@@ -48,7 +48,7 @@ class DataService {
   /** 数据源描述，用于界面显示 */
   async getDataSourceLabel() {
     const online = await this.isDbOnline()
-    return online ? 'MySQL数据库' : '本地存储（数据库离线）'
+    return online ? 'MySQL数据库' : '本地存储'
   }
 
   /**
