@@ -490,7 +490,7 @@ const viewMode = ref('grid')
 
 // 分页
 const currentPage = ref(1)
-const pageSize = 12
+const pageSize = 8
 
 // 选中的记录
 const selectedRecord = ref(null)
@@ -1056,15 +1056,15 @@ const getResultName = (id) => {
 
 .records-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--spacing-md);
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--spacing-sm, 10px);
 }
 
 .record-card {
   background: var(--bg-card);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
-  padding: var(--spacing-md);
+  padding: var(--spacing-sm, 10px) var(--spacing-md, 12px);
   cursor: pointer;
   transition: all var(--transition-fast);
 }

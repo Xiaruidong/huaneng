@@ -17,7 +17,7 @@
         {{ generating ? '分析中…' : '生成分析报告' }}
       </button>
       <span v-if="hasKey" class="key-status">✓ Key 已配置（.env）</span>
-      <span v-else class="key-status warn">未配置 Key：请在项目根目录 .env 中设置 VITE_DEEPSEEK_API_KEY</span>
+      <span v-else class="key-status warn">未配置 Key · 点击后输出本地标准化报告</span>
       <button v-if="report && !generating" class="report-btn ghost" @click="copyReport">复制</button>
       <button v-if="report && !generating" class="report-btn ghost" @click="exportReport">导出 .md</button>
     </div>
@@ -53,6 +53,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useSimulation } from '@/composables/useSimulation'
+import { scenarioSummary, scenarioConfig } from '@/utils/scenarioModel'
+import { buildLocalReport } from '@/utils/localReport'
 
 const { simulationState } = useSimulation()
 
@@ -72,7 +74,7 @@ const generatedAt = ref('')
 let reportSnapshot = null
 const isStale = computed(() => !!report.value && simulationState.results !== reportSnapshot)
 
-const canGenerate = computed(() => hasKey.value && !!simulationState.results)
+const canGenerate = computed(() => !!simulationState.results)
 
 const sourceLabel = computed(() =>
   simulationState.calculationSource === 'ebm' ? 'EBM数值积分模型' : '解析平衡模型'
@@ -123,16 +125,25 @@ const renderMarkdown = (md) => {
 
 const renderedReport = computed(() => report.value ? renderMarkdown(report.value) : '')
 
-// 组装提示词：参数 + 结果 + 输出要求
+// 组装提示词：参数 + 单点计算结果 + 多情景对比数据 + 输出要求
 const buildPrompt = () => {
   const p = simulationState.params
   const r = simulationState.results
   const cmp = r?.comparison || {}
+
+  // 多情景温升对比数据（与模拟页四子图曲线完全同源同值）
+  const areaWan = Math.round((p.coverage_ratio ?? 0.00392) * 51000)
+  const scenarioData = scenarioSummary(
+    { albedo: p.albedo_pv, efficiency: p.pv_efficiency },
+    p.albedo_land ?? 0.35,
+    areaWan
+  )
+
   const data = {
     '模型来源': sourceLabel.value,
     '输入参数': {
       '光伏面板反照率': p.albedo_pv,
-      '光伏覆盖率': p.coverage_ratio,
+      '覆盖面积(万km²)': areaWan,
       '光伏转化效率': p.pv_efficiency,
       '陆地反照率': p.albedo_land,
       '海洋反照率': p.albedo_ocean,
@@ -140,33 +151,48 @@ const buildPrompt = () => {
       '初始地表温度(°C)': p.initial_temp,
       '模拟年数': p.simulation_years
     },
-    '基准情景': {
-      '平衡温度(°C)': r?.baseline?.equilibrium_temp,
-      '行星反照率': r?.baseline?.planetary_albedo,
-      '平衡时间(年)': r?.baseline?.equilibrium_time
+    '单点计算结果(平衡态)': {
+      '基准情景': {
+        '平衡温度(°C)': r?.baseline?.equilibrium_temp,
+        '行星反照率': r?.baseline?.planetary_albedo,
+        '平衡时间(年)': r?.baseline?.equilibrium_time
+      },
+      '光伏情景': {
+        '平衡温度(°C)': r?.pv_scenario?.equilibrium_temp,
+        '行星反照率': r?.pv_scenario?.planetary_albedo,
+        'CO2减排量(ppm)': r?.pv_scenario?.co2_reduction
+      },
+      '对比': {
+        '温度变化(°C)': cmp.temperature_change,
+        '反照率变化': cmp.albedo_change,
+        '是否降温效应': cmp.cooling_effect,
+        '等效辐射强迫(W/m²)': cmp.radiative_forcing ?? (cmp.temperature_change || 0) / 0.81,
+        '外逸长波辐射变化(W/m²)': cmp.olr_change ?? 2.15 * (cmp.temperature_change || 0)
+      }
     },
-    '光伏情景': {
-      '平衡温度(°C)': r?.pv_scenario?.equilibrium_temp,
-      '行星反照率': r?.pv_scenario?.planetary_albedo,
-      'CO2减排量(ppm)': r?.pv_scenario?.co2_reduction
-    },
-    '对比结果': {
-      '温度变化(°C)': cmp.temperature_change,
-      '反照率变化': cmp.albedo_change,
-      '是否降温效应': cmp.cooling_effect,
-      '热岛效应强度(°C)': cmp.heat_island_effect
+    '多情景温升对比(2020-2100演化轨迹)': {
+      '说明': '铺设面积' + areaWan + '万km²，2020年起建；四子图=下垫面×建设工期；各值为2100年末端温升(°C)，政策基线为当前政策路径参照',
+      '情景设置': {
+        'HR-PV材料(反照率/效率)': [p.albedo_pv, p.pv_efficiency],
+        '参照材料': { '传统光伏': [0.16, 0.23], '镜面': [0.95, 0] },
+        '温控目标线': '2℃与1.5℃'
+      },
+      '四子图数据': scenarioData
     }
   }
 
   return [
-    '你是气候物理与光伏能源领域的科研分析助手。请基于以下零维能量平衡模型（0D-EBM）的计算结果，',
-    '撰写一份中文分析报告，要求：',
-    '1. 结构：# 摘要；## 1 能量平衡与辐射收支分析；## 2 光伏部署的反照率效应；## 3 温度变化与气候效应；## 4 CO₂减排效应；## 5 综合评估与结论；## 6 模型局限性与进一步建议。',
+    '你是气候物理与光伏能源领域的科研分析助手。请基于以下零维能量平衡模型（0D-EBM）计算结果',
+    '与多情景温升对比数据，撰写一份中文分析报告，要求：',
+    '1. 结构：# 摘要；## 1 能量平衡与辐射收支分析；## 2 光伏部署的反照率效应（SRM）；',
+    '## 3 温度变化与气候效应；## 4 CO₂减排效应；## 5 多情景温升对比分析（重点：对比四子图中',
+    'HR-PV与传统光伏、镜面、基线的2100年落点差异，说明政策情景（当前政策/2070碳中和）、下垫面',
+    '（陆地/海洋）与建设工期的影响，评估2℃/1.5℃温控目标的达成情况）；## 6 综合评估与结论；## 7 模型局限性与进一步建议。',
     '2. 所有数值引用必须严格来自下方数据，保留4位小数，不得编造或外推数据之外的事实。',
-    '3. 语言专业、面向科研用户，篇幅约600-900字。',
+    '3. 语言专业、面向科研用户，篇幅约800-1200字。',
     '4. 覆盖率等极小量级数字请用科学计数法表述并解释其物理含义。',
     '',
-    '计算结果数据（JSON）：',
+    '计算结果与多情景数据（JSON）：',
     JSON.stringify(data, null, 2)
   ].join('\n')
 }
@@ -176,6 +202,19 @@ const generateReport = async () => {
   generating.value = true
   error.value = ''
   report.value = ''
+
+  // 兜底分支：未配置 API Key 时直接输出本地标准化报告
+  if (!hasKey.value) {
+    try {
+      await new Promise(r => setTimeout(r, 600))
+      report.value = buildLocalReport(simulationState.params, simulationState.results)
+      reportSnapshot = simulationState.results
+      generatedAt.value = new Date().toLocaleString('zh-CN') + '（本地模板）'
+    } finally {
+      generating.value = false
+    }
+    return
+  }
 
   try {
     const response = await fetch(API_URL, {
@@ -223,6 +262,11 @@ const generateReport = async () => {
     } else {
       error.value = e.message
     }
+    // 兜底：在线生成失败时输出本地标准化报告，保证功能可用
+    report.value = buildLocalReport(simulationState.params, simulationState.results)
+    reportSnapshot = simulationState.results
+    generatedAt.value = new Date().toLocaleString('zh-CN') + '（本地模板）'
+    error.value = `${error.value}。已自动切换为本地标准化报告。`
   } finally {
     generating.value = false
   }

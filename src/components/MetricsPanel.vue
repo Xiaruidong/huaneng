@@ -21,18 +21,18 @@
         </div>
       </div>
 
-      <!-- 本地冷却效应卡片 -->
+      <!-- 等效辐射强迫卡片 -->
       <div class="metric-card">
         <div class="metric-card-header">
-          <h3 class="metric-card-title">本地冷却效应</h3>
-          <span class="metric-card-info" title="本地冷却效果百分比">?</span>
+          <h3 class="metric-card-title">等效辐射强迫 (ΔF)</h3>
+          <span class="metric-card-info" title="SRM反射与碳减排的总等效辐射强迫，ΔT/λ">?</span>
         </div>
-        <div class="metric-card-value neutral">
-          {{ formatMetric(metrics.coolingEffect) }}%
+        <div class="metric-card-value cool">
+          {{ formatMetric(metrics.radiativeForcing) }} W/m²
         </div>
-        <div class="metric-card-subtitle">数据模拟值 (4位小数)</div>
-        <div class="metric-trend up">
-          ↑ 比基准提升 {{ formatMetric(metrics.coolingEffect) }}%
+        <div class="metric-card-subtitle">ΔF = ΔT / λ，λ=0.81 K/(W/m²)</div>
+        <div class="metric-trend" :class="metrics.radiativeForcing < 0 ? 'down' : 'up'">
+          {{ metrics.radiativeForcing < 0 ? '↓ 降温强迫' : '↑ 增温强迫' }}
         </div>
       </div>
 
@@ -40,44 +40,44 @@
       <div class="metric-card">
         <div class="metric-card-header">
           <h3 class="metric-card-title">净辐射平衡 (Rn)</h3>
-          <span class="metric-card-info" title="净辐射平衡值">?</span>
+          <span class="metric-card-info" title="反照率变化引起的短波辐射变化">?</span>
         </div>
         <div class="metric-card-value cool">
           {{ formatMetric(metrics.netRadiation) }} W/m²
         </div>
-        <div class="metric-card-subtitle">辐射收支平衡 (4位小数)</div>
+        <div class="metric-card-subtitle">Δα × S₀/4 (4位小数)</div>
         <div class="metric-trend" :class="metrics.netRadiation < 0 ? 'down' : 'up'">
           {{ metrics.netRadiation < 0 ? '↓ 净损失' : '↑ 净获得' }}
         </div>
       </div>
 
-      <!-- 热流密度卡片 -->
+      <!-- 外逸长波辐射变化卡片 -->
       <div class="metric-card">
         <div class="metric-card-header">
-          <h3 class="metric-card-title">热流密度</h3>
-          <span class="metric-card-info" title="热传导通量">?</span>
+          <h3 class="metric-card-title">外逸长波辐射变化 (ΔOLR)</h3>
+          <span class="metric-card-info" title="由模型线性参数化OLR=210.2+2.15T推出">?</span>
         </div>
         <div class="metric-card-value neutral">
-          {{ formatMetric(metrics.heatFlux) }} W/m²
+          {{ formatMetric(metrics.olrChange) }} W/m²
         </div>
-        <div class="metric-card-subtitle">土壤热通量 (4位小数)</div>
-        <div class="metric-trend up">
-          ↑ 向下传导
+        <div class="metric-card-subtitle">ΔOLR = B×ΔT，B=2.15 W/(m²·K)</div>
+        <div class="metric-trend" :class="metrics.olrChange < 0 ? 'down' : 'up'">
+          {{ metrics.olrChange < 0 ? '↓ 向外散热减少' : '↑ 向外散热增加' }}
         </div>
       </div>
 
-      <!-- 蒸发冷却效应卡片 -->
+      <!-- 年发电量卡片 -->
       <div class="metric-card">
         <div class="metric-card-header">
-          <h3 class="metric-card-title">蒸发冷却效应</h3>
-          <span class="metric-card-info" title="蒸发引起的冷却">?</span>
+          <h3 class="metric-card-title">年发电量</h3>
+          <span class="metric-card-info" title="铺设面积×辐照度×效率×系统综合效率">?</span>
         </div>
-        <div class="metric-card-value warm">
-          {{ formatMetric(metrics.evaporationCooling) }}°C
+        <div class="metric-card-value good">
+          {{ formatMetric(metrics.annualGeneration, 1) }} 万亿kWh/年
         </div>
-        <div class="metric-card-subtitle">蒸发降温效果 (4位小数)</div>
-        <div class="metric-trend down">
-          ↓ 降低温度
+        <div class="metric-card-subtitle">绿电替代化石能源（CO₂减排的来源）</div>
+        <div class="metric-trend up">
+          ↑ 恒定出力
         </div>
       </div>
 
@@ -152,14 +152,19 @@ const {
 const trendCanvas = ref(null)
 let trendCtx = null
 
-// 基于真实计算数据的指标
-const metrics = computed(() => ({
-  tempChange: temperatureChange.value || 0, // 温度变化，单位°C
-  coolingEffect: coolingEfficiency.value || 0,
-  netRadiation: (albedoChange.value || 0) * 1361 * 0.25, // 基于反照率变化计算辐射变化
-  heatFlux: (heatIslandEffect.value || 0) * 10, // 热岛效应相关热流
-  evaporationCooling: Math.abs(temperatureChange.value || 0) * 0.5 // 估算蒸发冷却
-}))
+// 基于真实计算数据的指标（全部由能量平衡模型推出）
+const metrics = computed(() => {
+  const cmp = simulationState.results?.comparison || {}
+  return {
+    tempChange: temperatureChange.value || 0,
+    // 等效辐射强迫：新字段，历史记录缺失时由ΔT反推
+    radiativeForcing: cmp.radiative_forcing ?? (temperatureChange.value || 0) / 0.81,
+    netRadiation: (albedoChange.value || 0) * 1361 * 0.25,
+    olrChange: cmp.olr_change ?? 2.15 * (temperatureChange.value || 0),
+    // 年发电量（万亿kWh/年），历史记录缺失时显示0
+    annualGeneration: (simulationState.results?.pv_scenario?.annual_generation_kwh || 0) / 1e12
+  }
+})
 
 const calculationTime = ref(45)
 
@@ -177,11 +182,11 @@ const handleSimulationUpdate = () => {
 }
 
 // 格式化数值显示 (保留4位小数)
-const formatMetric = (value) => {
+const formatMetric = (value, digits = 4) => {
   if (value >= 0) {
-    return `+${value.toFixed(4)}`
+    return `+${value.toFixed(digits)}`
   }
-  return value.toFixed(4)
+  return value.toFixed(digits)
 }
 
 // 绘制趋势图

@@ -117,8 +117,8 @@ const handleSimulation = async (params) => {
     // 直接传递参数（新ParameterPanel已经使用与后端一致的参数名）
     const backendParams = {
       albedo_pv: params.albedo_pv ?? 0.438,
-      coverage_ratio: params.coverage_ratio ?? 1e-8,
-      pv_efficiency: params.pv_efficiency ?? 0.23,
+      coverage_ratio: params.coverage_ratio ?? 0.00392,
+      pv_efficiency: params.pv_efficiency ?? 0.2,
       albedo_land: params.albedo_land ?? 0.35,
       albedo_ocean: params.albedo_ocean ?? 0.06,
       co2_current: params.co2_current ?? 420.0,

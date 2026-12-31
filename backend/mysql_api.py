@@ -18,15 +18,20 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)  # 允许所有来源的跨域请求
 
-# 数据库配置
+# CORS 来源可配：环境变量 DB_API_CORS_ORIGINS（逗号分隔），默认允许所有来源（开发），
+# 生产建议设置为前端实际域名，如 "https://example.com"
+_cors_origins = os.environ.get('DB_API_CORS_ORIGINS', '*')
+CORS(app, origins=[o.strip() for o in _cors_origins.split(',')])
+
+# 数据库配置：凭据优先读环境变量（DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME），
+# 未设置时回退本机默认（开发）
 DB_CONFIG = {
-    'host': 'localhost',
-    'port': 3306,
-    'user': 'root',
-    'password': '',  # Anaconda MySQL uses empty password
-    'database': 'pv_climate_simulation',
+    'host': os.environ.get('DB_HOST', 'localhost'),
+    'port': int(os.environ.get('DB_PORT', '3306')),
+    'user': os.environ.get('DB_USER', 'root'),
+    'password': os.environ.get('DB_PASSWORD', ''),
+    'database': os.environ.get('DB_NAME', 'pv_climate_simulation'),
     'charset': 'utf8mb4',
     'cursorclass': pymysql.cursors.DictCursor,
     'unix_socket': None,  # Using shared-memory connection for Anaconda MySQL
@@ -501,9 +506,9 @@ if __name__ == '__main__':
         logger.error(f"数据库连接失败: {e}")
         logger.error("请确保MySQL服务正在运行，并且数据库配置正确")
 
-    # 启动Flask服务器
+    # 启动Flask服务器（生产勿开debug：DB_API_DEBUG=1 时才启用）
     app.run(
         host='0.0.0.0',
-        port=5000,
-        debug=True
+        port=int(os.environ.get('DB_API_PORT', '5000')),
+        debug=os.environ.get('DB_API_DEBUG', '0') == '1'
     )

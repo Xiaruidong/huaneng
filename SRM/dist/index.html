@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SRM 2026</title>
+    <script type="module" crossorigin src="/assets/index-XDG0HAMa.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DYIsWp20.css">
+    <style>
+      .pv-tool-links{display:flex;gap:18px;margin-left:18px;padding-left:18px;border-left:1px solid #e5e7eb}
+      .pv-tool-links a{color:#15803d !important;font-weight:600;font-size:14px;white-space:nowrap}
+      .pv-tool-links a:hover{color:#166534;text-decoration:underline}
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      /* 集成入口注入：在导航 Contact 后插入两个软件入口（React 重渲染后自动补挂） */
+      (function () {
+        var LINKS = [
+          { href: '/carbon/',     text: '碳排放核算' },
+          { href: '/reflection/', text: '反射量化' }
+        ];
+        function inject() {
+          var contact = document.querySelector('a[href="/contact"]');
+          if (!contact || document.getElementById('pv-tool-links')) return;
+          var box = document.createElement('div');
+          box.id = 'pv-tool-links';
+          box.className = 'pv-tool-links';
+          LINKS.forEach(function (l) {
+            var a = document.createElement('a');
+            a.href = l.href; a.textContent = l.text;
+            box.appendChild(a);
+          });
+          var mount = contact.closest('nav,header,div');
+          if (mount) mount.appendChild(box);
+          else document.body.appendChild(box);
+        }
+        new MutationObserver(function () { inject(); }).observe(document.body, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', inject);
+        inject();
+      })();
+    </script>
+  </body>
+</html>

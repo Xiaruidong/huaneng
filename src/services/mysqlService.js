@@ -5,7 +5,9 @@
 
 class MySQLDatabaseService {
   constructor() {
-    this.apiBaseURL = 'http://localhost:5000/api'
+    // API 地址可配：.env 中设置 VITE_DB_API（生产如 https://api.example.com），
+    // 未配置时默认本机开发地址
+    this.apiBaseURL = ((import.meta.env.VITE_DB_API || 'http://localhost:5000').replace(/\/$/, '')) + '/api'
     this.isConnected = false
   }
 
@@ -14,7 +16,7 @@ class MySQLDatabaseService {
    */
   async testConnection() {
     try {
-      const response = await fetch(`${this.apiBaseURL}/health`)
+      const response = await fetch(`${this.apiBaseURL}/health`, { signal: AbortSignal.timeout(3000) })
       const result = await response.json()
 
       this.isConnected = result.success

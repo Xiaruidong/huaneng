@@ -25,24 +25,24 @@
           />
           <div class="param-hint">
             当前: {{ params.albedo_pv.toFixed(3) }} |
-            推荐: 0.438 (新型) / 0.95 (镜面)
+            预设: 0.1 (传统) / 0.6 (HR-PV) / 0.95 (镜面)
           </div>
         </div>
 
         <div class="param-group">
           <div class="param-label">
-            <span class="param-label-text">光伏覆盖率</span>          </div>
+            <span class="param-label-text">覆盖面积（万km²）</span>          </div>
           <input
-            v-model.number="params.coverage_ratio"
+            v-model.number="params.coverage_area_wan"
             type="number"
-            step="1e-9"
-            min="1e-10"
-            max="1e-5"
+            step="10"
+            min="0"
+            max="510"
             class="tech-input"
-            placeholder="1e-8"
+            placeholder="200"
           />
           <div class="param-hint">
-            当前: {{ formatCoverage(params.coverage_ratio) }}
+            当前: {{ params.coverage_area_wan }}万km² · 占地球表面积 {{ (params.coverage_ratio * 100).toFixed(3) }}%
           </div>
         </div>
 
@@ -67,11 +67,9 @@
           <div class="param-label">
             <span class="param-label-text">光伏面板类型</span>          </div>
           <select v-model="params.panel_type" class="tech-select" @change="applyPanelType">
-            <option value="mono">单晶硅 (效率23%, 反照率0.307)</option>
-            <option value="poly">多晶硅 (效率16%, 反照率0.307)</option>
-            <option value="thin_film">薄膜 (效率12%, 反照率0.25)</option>
-            <option value="perovskite">钙钛矿 (效率25%, 反照率0.35)</option>
-            <option value="mirror">镜面反射型 (效率23%, 反照率0.95)</option>
+            <option value="traditional">传统光伏 (效率23%, 反照率0.1)</option>
+            <option value="hr_pv">高反射光伏 HR-PV (效率20%, 反照率0.6)</option>
+            <option value="mirror">镜面 (效率0%, 反照率0.95)</option>
           </select>
         </div>
       </div>
@@ -207,30 +205,6 @@
         </div>
       </div>
 
-      <!-- 参数预设 -->
-      <div class="param-section">
-        <h3 class="param-section-title"> 快速预设</h3>
-
-        <div class="preset-buttons">
-          <button @click="applyPreset('low_coverage')" class="preset-btn">
-            低覆盖率
-            <small>1e-9</small>
-          </button>
-          <button @click="applyPreset('medium_coverage')" class="preset-btn">
-            中等覆盖率
-            <small>1e-8</small>
-          </button>
-          <button @click="applyPreset('high_coverage')" class="preset-btn">
-            高覆盖率
-            <small>1e-7</small>
-          </button>
-          <button @click="applyPreset('mirror_panel')" class="preset-btn">
-            镜面面板
-            <small>强降温</small>
-          </button>
-        </div>
-      </div>
-
       <!-- 计算控制 -->
       <div class="param-actions">
         <button class="tech-button primary" @click="runSimulation" style="width: 100%;">
@@ -248,7 +222,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 
 const emit = defineEmits(['simulate'])
 
@@ -256,16 +230,17 @@ const isCollapsed = ref(false)
 
 // 核心计算参数 - 与实际EBM模型一一对应
 const params = reactive({
-  // 光伏系统参数 
-  albedo_pv: 0.438,           // 光伏面板反照率
-  coverage_ratio: 1e-8,       // 覆盖率比例
-  pv_efficiency: 0.23,        // 光伏转化效率
+  // 光伏系统参数（En-Cn 2026 参数体系：镜面0.95/0、HR-PV 0.6/0.2、传统0.1/0.23）
+  albedo_pv: 0.60,           // 光伏面板反照率
+  coverage_ratio: 0.00392,    // 覆盖率（由覆盖面积换算：万km²/51000）
+  coverage_area_wan: 200,     // 覆盖面积（万km²），用户直接输入
+  pv_efficiency: 0.20,        // 光伏转化效率
 
-  // 地表反照率参数 
+  // 地表反照率参数
   albedo_land: 0.35,          // 陆地反照率
   albedo_ocean: 0.06,         // 海洋反照率
 
-  // 气候参数 
+  // 气候参数
   co2_current: 420.0,         // CO2浓度 (ppm)
   initial_temp: 15.0,         // 初始地表温度 (°C)
 
@@ -274,18 +249,16 @@ const params = reactive({
   calculation_method: 'simplified', // 计算方法
 
   // 辅助参数
-  panel_type: 'mono',          // 面板类型
-  surface_type: 'desert',      // 地表类型
-  climate_scenario: 'current'  // 气候情景
+  panel_type: 'hr_pv',        // 面板类型
+  surface_type: 'desert',     // 地表类型
+  climate_scenario: 'current' // 气候情景
 })
 
-// 光伏面板类型预设
+// 光伏面板类型预设（En-Cn 2026：镜面 / 高反射光伏 / 传统）
 const panelTypes = {
-  mono: { albedo: 0.307, efficiency: 0.23 },
-  poly: { albedo: 0.307, efficiency: 0.16 },
-  thin_film: { albedo: 0.25, efficiency: 0.12 },
-  perovskite: { albedo: 0.35, efficiency: 0.25 },
-  mirror: { albedo: 0.95, efficiency: 0.23 }
+  traditional: { albedo: 0.10, efficiency: 0.23 },
+  hr_pv: { albedo: 0.60, efficiency: 0.20 },
+  mirror: { albedo: 0.95, efficiency: 0.00 }
 }
 
 // 地表类型预设 (对应真实反照率值)
@@ -305,6 +278,35 @@ const climateScenarios = {
   rcp85: { co2_current: 1000, name: 'RCP8.5' }
 }
 
+// 覆盖面积（万km²）→ 覆盖率 换算（地球表面积5.1e8 km²）
+const AREA_PER_RATIO = 51000 // 万km² per unit coverage_ratio
+watch(() => params.coverage_area_wan, (w) => {
+  const n = Number(w)
+  if (isFinite(n) && n >= 0) params.coverage_ratio = n / AREA_PER_RATIO
+}, { flush: 'sync' })
+
+// 与模拟页"多情景温升对比"面积滑块联动：滑块改面积时同步本面板
+const onCoverageUpdated = (event) => {
+  const w = Math.round(event.detail.coverage_ratio * AREA_PER_RATIO)
+  if (isFinite(w) && w >= 0) params.coverage_area_wan = w
+}
+
+// 与模拟页控制条可编辑参数联动：第二屏改参数时同步本面板
+const onParamsUpdated = (event) => {
+  const d = event.detail || {}
+  for (const key of ['albedo_pv', 'pv_efficiency', 'albedo_land', 'simulation_years', 'co2_current', 'coverage_area_wan']) {
+    if (key in d && isFinite(d[key])) params[key] = d[key]
+  }
+}
+onMounted(() => {
+  window.addEventListener('coverage-updated', onCoverageUpdated)
+  window.addEventListener('params-updated', onParamsUpdated)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('coverage-updated', onCoverageUpdated)
+  window.removeEventListener('params-updated', onParamsUpdated)
+})
+
 // 格式化覆盖率显示
 const formatCoverage = (value) => {
   if (!value && value !== 0) return '---'
@@ -319,7 +321,7 @@ const formatCoverage = (value) => {
 // 验证参数合理性
 const hasErrors = computed(() => {
   if (params.albedo_pv > 1 || params.albedo_pv < 0) return true
-  if (params.coverage_ratio < 0 || params.coverage_ratio > 0.01) return true
+  if (params.coverage_ratio < 0 || params.coverage_ratio > 0.01) return true // 面积0-510万km²
   if (params.pv_efficiency < 0 || params.pv_efficiency > 1) return true
   if (params.co2_current < 280 || params.co2_current > 1000) return true
   if (params.initial_temp < -50 || params.initial_temp > 50) return true
@@ -331,7 +333,7 @@ const validationMessage = computed(() => {
     return "光伏反照率必须在0-1之间"
   }
   if (params.coverage_ratio < 0 || params.coverage_ratio > 0.01) {
-    return "覆盖率必须在0-0.01之间"
+    return "覆盖面积必须在0-510万km²之间"
   }
   if (params.pv_efficiency < 0 || params.pv_efficiency > 1) {
     return "光伏效率必须在0-1之间"
@@ -367,37 +369,19 @@ const applyClimateScenario = () => {
   }
 }
 
-// 快速预设
-const applyPreset = (preset) => {
-  switch(preset) {
-    case 'low_coverage':
-      params.coverage_ratio = 1e-9
-      break
-    case 'medium_coverage':
-      params.coverage_ratio = 1e-8
-      break
-    case 'high_coverage':
-      params.coverage_ratio = 1e-7
-      break
-    case 'mirror_panel':
-      params.albedo_pv = 0.95
-      params.coverage_ratio = 1e-8
-      break
-  }
-}
-
 // 重置参数
 const resetParams = () => {
   Object.assign(params, {
-    albedo_pv: 0.438,
-    coverage_ratio: 1e-8,
-    pv_efficiency: 0.23,
+    albedo_pv: 0.60,
+    coverage_ratio: 0.00392,
+    coverage_area_wan: 200,
+    pv_efficiency: 0.20,
     albedo_land: 0.35,
     albedo_ocean: 0.06,
     co2_current: 420.0,
     initial_temp: 15.0,
     simulation_years: 100,
-    panel_type: 'mono',
+    panel_type: 'hr_pv',
     surface_type: 'desert',
     climate_scenario: 'current'
   })
@@ -613,32 +597,4 @@ defineExpose({
   border-top: 1px solid var(--border-primary);
 }
 
-.preset-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-md);
-}
-
-.preset-btn {
-  padding: var(--spacing-sm);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.preset-btn:hover {
-  background: var(--color-cyan);
-  border-color: var(--color-cyan);
-  color: white;
-}
-
-.preset-btn small {
-  display: block;
-  font-size: 10px;
-  color: var(--text-tertiary);
-  margin-top: 2px;
-}
 </style>

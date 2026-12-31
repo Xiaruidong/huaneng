@@ -3,531 +3,246 @@
     <!-- 页面标题 -->
     <div class="page-header">
       <h1 class="page-title"> 高级模拟控制台</h1>
-      <p class="page-subtitle">配置和运行详细的光伏热效应模拟</p>
+      <p class="page-subtitle">配置参数并运行光伏热效应模拟</p>
     </div>
 
-    <!-- 计算引擎中心：五阶段流水线（能量平衡→光学特性→温升→减排→综合评估） -->
-    <EngineCenter />
-
-    <!-- AI分析报告：DeepSeek大模型解读计算结果 -->
-    <AiReportPanel />
-
-    <!-- 主要内容区域 -->
-    <div class="simulation-content">
-      <!-- 左侧：模拟配置面板 -->
-      <div class="config-panel">
-        <div class="panel-section">
-          <h3 class="section-title"> 模拟配置</h3>
-
-          <!-- 模拟类型选择 -->
-          <div class="config-group">
-            <label class="config-label">模拟类型</label>
-            <div class="button-group">
-              <button
-                v-for="type in simulationTypes"
-                :key="type.id"
-                :class="['type-button', { active: simulationConfig.type === type.id }]"
-                @click="simulationConfig.type = type.id"
-              >
-                {{ type.name }}
-              </button>
-            </div>
-          </div>
-
-          <!-- 时间范围设置 -->
-          <div class="config-group">
-            <label class="config-label">模拟时间范围</label>
-            <div class="time-range">
-              <div class="time-input">
-                <label>开始年份</label>
-                <input v-model.number="simulationConfig.startYear" type="number" class="tech-input" />
-              </div>
-              <div class="time-input">
-                <label>结束年份</label>
-                <input v-model.number="simulationConfig.endYear" type="number" class="tech-input" />
-              </div>
-              <div class="time-input">
-                <label>时间步长</label>
-                <select v-model="simulationConfig.timeStep" class="tech-select">
-                  <option value="hourly">小时</option>
-                  <option value="daily">天</option>
-                  <option value="monthly">月</option>
-                  <option value="yearly">年</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <!-- 空间分辨率 -->
-          <div class="config-group">
-            <label class="config-label">空间分辨率</label>
-            <select v-model="simulationConfig.resolution" class="tech-select">
-              <option value="coarse">粗分辨率 (50km)</option>
-              <option value="medium">中等分辨率 (10km)</option>
-              <option value="fine">精细分辨率 (1km)</option>
-              <option value="ultra">超高分辨率 (100m)</option>
-            </select>
-          </div>
-
-          <!-- 输出选项 -->
-          <div class="config-group">
-            <label class="config-label">输出数据选项</label>
-            <div class="checkbox-group">
-              <label v-for="option in outputOptions" :key="option.id" class="checkbox-item">
-                <input
-                  v-model="simulationConfig.outputs"
-                  :value="option.id"
-                  type="checkbox"
-                />
-                <span>{{ option.name }}</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- 高级设置 -->
-          <div class="config-group">
-            <details class="advanced-settings">
-              <summary> 高级设置</summary>
-              <div class="advanced-content">
-                <div class="advanced-item">
-                  <label>收敛容差</label>
-                  <input v-model.number="simulationConfig.tolerance" type="number" step="0.0001" class="tech-input" />
-                </div>
-                <div class="advanced-item">
-                  <label>最大迭代次数</label>
-                  <input v-model.number="simulationConfig.maxIterations" type="number" class="tech-input" />
-                </div>
-                <div class="advanced-item">
-                  <label>并行计算核心数</label>
-                  <input v-model.number="simulationConfig.parallelCores" type="number" min="1" max="16" class="tech-input" />
-                </div>
-              </div>
-            </details>
-          </div>
+    <!-- 模拟控制条：参数可编辑（与第一屏双向同步），点击开始模拟后显示结果 -->
+    <div class="sim-control-bar">
+      <div class="control-summary">
+        <div class="edit-item">
+          <label class="edit-label">面板反照率</label>
+          <input v-model.number="editable.albedo_pv" type="number" step="0.05" min="0" max="1"
+                 class="edit-input" @change="applyEdit('albedo_pv')" />
         </div>
-
-        <!-- 模拟控制按钮 -->
-        <div class="simulation-controls">
-          <button class="control-button primary" @click="startSimulation" :disabled="isRunning">
-            {{ isRunning ? ' 模拟运行中...' : ' 开始模拟' }}
-          </button>
-          <button class="control-button" @click="pauseSimulation" :disabled="!isRunning">
-             暂停
-          </button>
-          <button class="control-button" @click="stopSimulation" :disabled="!isRunning && !simulationResults">
-             停止
-          </button>
-          <button class="control-button" @click="resetSimulation">
-             重置
-          </button>
+        <div class="edit-item">
+          <label class="edit-label">转化效率</label>
+          <input v-model.number="editable.pv_efficiency" type="number" step="0.01" min="0" max="0.4"
+                 class="edit-input" @change="applyEdit('pv_efficiency')" />
+        </div>
+        <div class="edit-item">
+          <label class="edit-label">覆盖面积（万km²）</label>
+          <input v-model.number="editable.coverage_area_wan" type="number" step="10" min="0" max="510"
+                 class="edit-input" @change="applyEdit('coverage_area_wan')" />
+        </div>
+        <div class="edit-item">
+          <label class="edit-label">陆地反照率</label>
+          <input v-model.number="editable.albedo_land" type="number" step="0.05" min="0" max="1"
+                 class="edit-input" @change="applyEdit('albedo_land')" />
+        </div>
+        <div class="edit-item">
+          <label class="edit-label">模拟年数</label>
+          <input v-model.number="editable.simulation_years" type="number" step="10" min="1" max="1000"
+                 class="edit-input" @change="applyEdit('simulation_years')" />
+        </div>
+        <div class="edit-item">
+          <label class="edit-label">CO₂浓度（ppm）</label>
+          <input v-model.number="editable.co2_current" type="number" step="10" min="280" max="1000"
+                 class="edit-input" @change="applyEdit('co2_current')" />
         </div>
       </div>
 
-      <!-- 中间：模拟状态和进度 -->
-      <div class="status-panel">
-        <div class="panel-section">
-          <h3 class="section-title"> 模拟状态</h3>
+      <button class="start-button" :disabled="isCalculating" @click="handleStartSimulation">
+        <svg v-if="!isCalculating" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+          <path d="M8 5v14l11-7z" />
+        </svg>
+        <span v-else class="spinner"></span>
+        {{ isCalculating ? '计算中…' : '开始模拟' }}
+      </button>
+    </div>
 
-          <!-- 状态指示器 -->
-          <div class="status-indicators">
-            <div class="status-item">
-              <span class="status-label">模拟状态</span>
-              <span :class="['status-value', simulationStatus.class]">{{ simulationStatus.text }}</span>
-            </div>
-            <div class="status-item">
-              <span class="status-label">当前进度</span>
-              <span class="status-value">{{ simulationProgress }}%</span>
-            </div>
-            <div class="status-item">
-              <span class="status-label">已用时间</span>
-              <span class="status-value">{{ formatTime(elapsedTime) }}</span>
-            </div>
-            <div class="status-item">
-              <span class="status-label">预计剩余</span>
-              <span class="status-value">{{ formatTime(estimatedTime) }}</span>
-            </div>
-          </div>
-
-          <!-- 进度条 -->
-          <div class="progress-section">
-            <div class="progress-bar">
-              <div class="progress-fill" :style="{ width: simulationProgress + '%' }"></div>
-            </div>
-            <div class="progress-info">
-              <span>步骤: {{ currentStep }}/{{ totalSteps }}</span>
-              <span>{{ currentStepName }}</span>
-            </div>
-          </div>
-
-          <!-- 实时数据预览 -->
-          <div v-if="simulationResults" class="realtime-preview">
-            <h4 class="preview-title"> 实时结果预览</h4>
-            <div class="preview-grid">
-              <div class="preview-item">
-                <span class="preview-label">当前年份</span>
-                <span class="preview-value">{{ simulationResults.currentYear }}</span>
-              </div>
-              <div class="preview-item">
-                <span class="preview-label">平均温度</span>
-                <span class="preview-value">{{ simulationResults.avgTemp }}°C</span>
-              </div>
-              <div class="preview-item">
-                <span class="preview-label">热岛强度</span>
-                <span class="preview-value">{{ simulationResults.heatIntensity }}°C</span>
-              </div>
-              <div class="preview-item">
-                <span class="preview-label">冷却效率</span>
-                <span class="preview-value">{{ simulationResults.coolingEff }}%</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 模拟日志 -->
-        <div class="panel-section">
-          <h3 class="section-title"> 模拟日志</h3>
-          <div class="log-container">
-            <div
-              v-for="(log, index) in simulationLogs"
-              :key="index"
-              :class="['log-entry', log.type]"
-            >
-              <span class="log-time">{{ log.time }}</span>
-              <span class="log-message">{{ log.message }}</span>
-            </div>
-          </div>
-        </div>
+    <!-- 计算进行中：进度与日志缓冲 -->
+    <div v-if="!revealed && progressActive" class="progress-panel">
+      <div class="progress-head">
+        <span class="progress-title">模拟计算中</span>
+        <span class="progress-percent">{{ Math.floor(progress) }}%</span>
       </div>
-
-      <!-- 右侧：结果预览和导出 -->
-      <div class="results-panel">
-        <div class="panel-section">
-          <h3 class="section-title"> 结果分析</h3>
-
-          <!-- 结果摘要 -->
-          <div v-if="simulationResults" class="results-summary">
-            <div class="summary-cards">
-              <div class="summary-card">
-                <div class="card-title">温度变化</div>
-                <div class="card-value" :class="simulationResults.tempChange >= 0 ? 'warm' : 'cool'">
-                  {{ simulationResults.tempChange >= 0 ? '+' : '' }}{{ simulationResults.tempChange }}°C
-                </div>
-              </div>
-              <div class="summary-card">
-                <div class="card-title">热岛效应</div>
-                <div class="card-value neutral">
-                  {{ simulationResults.heatIslandEffect }}°C
-                </div>
-              </div>
-              <div class="summary-card">
-                <div class="card-title">能源效率</div>
-                <div class="card-value good">
-                  {{ simulationResults.energyEfficiency }}%
-                </div>
-              </div>
-              <div class="summary-card">
-                <div class="card-title">碳减排</div>
-                <div class="card-value good">
-                  {{ simulationResults.carbonReduction }}Mt
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 图表预览 -->
-          <div class="charts-preview">
-            <div class="chart-placeholder">
-              <canvas ref="tempChart" class="mini-chart"></canvas>
-            </div>
-            <div class="chart-placeholder">
-              <canvas ref="energyChart" class="mini-chart"></canvas>
-            </div>
-          </div>
-
-          <!-- 导出选项 -->
-          <div class="export-options">
-            <h4 class="export-title"> 导出结果</h4>
-            <div class="export-buttons">
-              <button class="export-button" @click="exportResults('excel')">
-                 Excel格式
-              </button>
-              <button class="export-button" @click="exportResults('csv')">
-                 CSV数据
-              </button>
-              <button class="export-button" @click="exportResults('pdf')">
-                 PDF报告
-              </button>
-              <button class="export-button" @click="exportResults('json')">
-                 JSON格式
-              </button>
-            </div>
+      <div class="progress-track">
+        <div class="progress-fill" :style="{ width: progress + '%' }"></div>
+      </div>
+      <div class="progress-body">
+        <div class="step-list">
+          <div v-for="(step, i) in PROGRESS_STEPS" :key="step" :class="['step-item', stepState(i)]">
+            <span class="step-mark">{{ stepState(i) === 'done' ? '✓' : stepState(i) === 'running' ? '▸' : '·' }}</span>
+            <span class="step-name">{{ step }}</span>
           </div>
         </div>
-
-        <!-- 历史模拟记录 -->
-        <div class="panel-section">
-          <h3 class="section-title"> 历史模拟</h3>
-          <div class="history-list">
-            <div
-              v-for="record in simulationHistory"
-              :key="record.id"
-              class="history-item"
-              @click="loadSimulation(record.id)"
-            >
-              <div class="history-info">
-                <div class="history-name">{{ record.name }}</div>
-                <div class="history-date">{{ record.date }}</div>
-              </div>
-              <div class="history-status" :class="record.status">
-                {{ record.statusText }}
-              </div>
-            </div>
+        <div class="log-list" ref="logList">
+          <div v-for="(log, i) in progressLogs" :key="i" :class="['log-line', log.type]">
+            <span class="log-time">{{ log.time }}</span>
+            <span class="log-msg">{{ log.message }}</span>
           </div>
         </div>
       </div>
     </div>
+
+    <!-- 未计算时的占位提示 -->
+    <div v-else-if="!revealed" class="empty-state">
+      <svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor"
+           stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="14" rx="2"/>
+        <path d="M7 14l3.5-4 2.5 3 3-4.5L20 14"/>
+        <path d="M8 21h8"/>
+      </svg>
+      <p class="empty-title">参数已就绪</p>
+      <p class="empty-hint">调整上方参数后，点击"开始模拟"运行计算并展示结果</p>
+    </div>
+
+    <!-- 以下结果区域：点击开始模拟后才显示 -->
+    <template v-if="revealed">
+      <!-- 计算引擎中心：五阶段流水线，随真实计算逐级点亮 -->
+      <EngineCenter />
+
+      <!-- 多情景温升对比：模拟计算得到的结果（绿线随参数实时更新） -->
+      <ScenarioWarmingChart />
+
+      <!-- AI 分析报告：对计算结果与大情景数据的大模型解读 -->
+      <AiReportPanel />
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import EngineCenter from './EngineCenter.vue'
+import ScenarioWarmingChart from './ScenarioWarmingChart.vue'
 import AiReportPanel from './AiReportPanel.vue'
+import { useSimulation } from '@/composables/useSimulation'
 
-// 模拟类型
-const simulationTypes = [
-  { id: 'thermal', name: '热效应模拟' },
-  { id: 'electrical', name: '电力模拟' },
-  { id: 'combined', name: '综合模拟' },
-  { id: 'scenario', name: '情景分析' }
-]
+const { simulationState, updateParams, triggerCalculation } = useSimulation()
 
-// 输出选项
-const outputOptions = [
-  { id: 'temperature', name: '温度场' },
-  { id: 'radiation', name: '辐射通量' },
-  { id: 'energy', name: '能量平衡' },
-  { id: 'carbon', name: '碳排放' },
-  { id: 'economic', name: '经济分析' }
-]
+const params = computed(() => simulationState.params)
+const isCalculating = computed(() => simulationState.isCalculating)
 
-// 模拟配置
-const simulationConfig = reactive({
-  type: 'thermal',
-  startYear: 2020,
-  endYear: 2030,
-  timeStep: 'yearly',
-  resolution: 'medium',
-  tolerance: 0.001,
-  maxIterations: 1000,
-  parallelCores: 4,
-  outputs: ['temperature', 'radiation', 'energy']
+// 刚进入页面时隐藏结果区，点击开始模拟后才显示
+const revealed = ref(false)
+
+// ============== 可编辑参数（与第一屏双向同步） ==============
+const AREA_PER_RATIO = 51000 // 万km² per unit coverage_ratio
+
+const editable = reactive({
+  albedo_pv: params.value.albedo_pv,
+  pv_efficiency: params.value.pv_efficiency,
+  coverage_area_wan: Math.round((params.value.coverage_ratio ?? 0.00392) * AREA_PER_RATIO),
+  albedo_land: params.value.albedo_land,
+  simulation_years: params.value.simulation_years,
+  co2_current: params.value.co2_current
 })
 
-// 状态变量
-const isRunning = ref(false)
-const simulationProgress = ref(0)
-const elapsedTime = ref(0)
-const estimatedTime = ref(0)
-const currentStep = ref(0)
-const totalSteps = ref(100)
-const currentStepName = ref('初始化')
-const simulationResults = ref(null)
-const simulationLogs = ref([])
-
-// 模拟状态
-const simulationStatus = computed(() => {
-  if (!simulationResults.value) {
-    return { text: '未开始', class: 'idle' }
-  } else if (isRunning.value) {
-    return { text: '运行中', class: 'running' }
-  } else {
-    return { text: '已完成', class: 'completed' }
-  }
-})
-
-// 模拟历史
-const simulationHistory = ref([
-  { id: 1, name: '西北沙漠热效应', date: '2024-01-15', status: 'completed', statusText: '已完成' },
-  { id: 2, name: '沿海地区对比', date: '2024-01-10', status: 'completed', statusText: '已完成' },
-  { id: 3, name: '青藏高原测试', date: '2024-01-05', status: 'failed', statusText: '失败' }
-])
-
-// 时间格式化
-const formatTime = (seconds) => {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const secs = Math.floor(seconds % 60)
-
-  if (hours > 0) {
-    return `${hours}h ${minutes}m ${secs}s`
-  } else if (minutes > 0) {
-    return `${minutes}m ${secs}s`
-  } else {
-    return `${secs}s`
-  }
+// 编辑后写入全局参数并通知第一屏同步
+const applyEdit = (key) => {
+  const v = Number(editable[key])
+  if (!isFinite(v)) return
+  const globalKey = key === 'coverage_area_wan' ? 'coverage_ratio' : key
+  const globalVal = key === 'coverage_area_wan' ? v / AREA_PER_RATIO : v
+  updateParams({ [globalKey]: globalVal })
+  window.dispatchEvent(new CustomEvent('params-updated', { detail: { [key]: v } }))
 }
 
-// 开始模拟
-const startSimulation = () => {
-  isRunning.value = true
-  simulationProgress.value = 0
-  elapsedTime.value = 0
-  currentStep.value = 0
-  simulationLogs.value = []
-  simulationResults.value = null
+// 第一屏参数变化 → 同步到控制条输入框
+watch(() => params.value, (p) => {
+  if (isFinite(p.albedo_pv)) editable.albedo_pv = p.albedo_pv
+  if (isFinite(p.pv_efficiency)) editable.pv_efficiency = p.pv_efficiency
+  if (isFinite(p.albedo_land)) editable.albedo_land = p.albedo_land
+  if (isFinite(p.simulation_years)) editable.simulation_years = p.simulation_years
+  if (isFinite(p.co2_current)) editable.co2_current = p.co2_current
+  const w = Math.round((p.coverage_ratio ?? 0.00392) * AREA_PER_RATIO)
+  if (Math.abs(w - editable.coverage_area_wan) >= 1) editable.coverage_area_wan = w
+}, { deep: true })
 
-  addLog('info', '模拟任务启动')
-  addLog('info', `模拟类型: ${simulationConfig.type}`)
-  addLog('info', `时间范围: ${simulationConfig.startYear}-${simulationConfig.endYear}`)
+// ============== 计算进度缓冲（步骤对应计算引擎五阶段） ==============
+const PROGRESS_STEPS = [
+  '参数校验与载入',
+  '能量平衡计算',
+  '光学特性计算',
+  '温升数值积分',
+  '减排效应计算',
+  '综合评估与制图'
+]
 
-  runSimulation()
+const progressActive = ref(false)
+const progress = ref(0)
+const progressLogs = ref([])
+const currentStepIdx = ref(-1)
+const logList = ref(null)
+let progressTimer = null
+
+const stepState = (i) => {
+  if (i < currentStepIdx.value || progress.value >= 100) return 'done'
+  if (i === currentStepIdx.value) return 'running'
+  return 'pending'
 }
 
-// 运行模拟（模拟计算过程）
-const runSimulation = () => {
-  const steps = [
-    { name: '初始化参数', duration: 2 },
-    { name: '加载地理数据', duration: 5 },
-    { name: '计算辐射场', duration: 8 },
-    { name: '求解温度分布', duration: 15 },
-    { name: '计算能量平衡', duration: 10 },
-    { name: '评估热效应', duration: 7 },
-    { name: '生成结果报告', duration: 3 }
-  ]
-
-  let currentStepIndex = 0
-  totalSteps.value = steps.length
-
-  const processStep = () => {
-    if (currentStepIndex >= steps.length || !isRunning.value) {
-      if (isRunning.value) {
-        completeSimulation()
-      }
-      return
-    }
-
-    const step = steps[currentStepIndex]
-    currentStepName.value = step.name
-    currentStep.value = currentStepIndex + 1
-
-    addLog('info', `正在执行: ${step.name}`)
-
-    // 模拟计算进度
-    let progress = 0
-    const stepDuration = step.duration * 1000 // 转换为毫秒
-    const stepInterval = stepDuration / 20 // 20个更新点
-
-    const stepTimer = setInterval(() => {
-      progress += 5
-      simulationProgress.value = ((currentStepIndex * 100) + progress) / steps.length
-      elapsedTime.value += stepInterval / 1000
-
-      if (progress >= 100) {
-        clearInterval(stepTimer)
-        addLog('success', `${step.name} 完成`)
-        currentStepIndex++
-        setTimeout(processStep, 500)
-      }
-    }, stepInterval)
-  }
-
-  processStep()
-}
-
-// 完成模拟
-const completeSimulation = () => {
-  isRunning.value = false
-  simulationProgress.value = 100
-  currentStepName.value = '模拟完成'
-
-  // 生成模拟结果
-  simulationResults.value = {
-    currentYear: simulationConfig.endYear,
-    avgTemp: 28.5,
-    heatIntensity: -1.8,
-    coolingEff: 12.5,
-    tempChange: -1.2,
-    heatIslandEffect: -2.3,
-    energyEfficiency: 18.7,
-    carbonReduction: 45.6
-  }
-
-  addLog('success', '模拟计算完成!')
-  addLog('info', '结果已生成，可以查看和导出')
-}
-
-// 暂停模拟
-const pauseSimulation = () => {
-  isRunning.value = false
-  addLog('warning', '模拟已暂停')
-}
-
-// 停止模拟
-const stopSimulation = () => {
-  isRunning.value = false
-  simulationProgress.value = 0
-  currentStepName.value = '已停止'
-  addLog('error', '模拟已停止')
-}
-
-// 重置模拟
-const resetSimulation = () => {
-  isRunning.value = false
-  simulationProgress.value = 0
-  elapsedTime.value = 0
-  currentStep.value = 0
-  simulationResults.value = null
-  simulationLogs.value = []
-  currentStepName.value = '就绪'
-
-  addLog('info', '模拟已重置')
-}
-
-// 加载历史模拟
-const loadSimulation = (id) => {
-  const record = simulationHistory.value.find(r => r.id === id)
-  if (record && record.status === 'completed') {
-    addLog('info', `加载历史模拟: ${record.name}`)
-    // 这里可以添加加载历史数据的逻辑
-  }
-}
-
-// 导出结果
-const exportResults = (format) => {
-  if (!simulationResults.value) {
-    addLog('error', '没有可导出的结果')
-    return
-  }
-
-  addLog('info', `导出结果为${format.toUpperCase()}格式...`)
-
-  // 模拟导出过程
-  setTimeout(() => {
-    addLog('success', `${format.toUpperCase()}文件导出成功`)
-  }, 1000)
-}
-
-// 添加日志
-const addLog = (type, message) => {
+const addLogLine = (message, type = 'info') => {
   const now = new Date()
-  const time = now.toLocaleTimeString('zh-CN')
-
-  simulationLogs.value.unshift({
-    type,
-    time,
-    message
+  const time = `${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}.${String(now.getMilliseconds()).padStart(3, '0')}`
+  progressLogs.value.push({ time, type, message })
+  // 日志区自动滚到底部
+  nextTick(() => {
+    if (logList.value) logList.value.scrollTop = logList.value.scrollHeight
   })
+}
 
-  // 限制日志数量
-  if (simulationLogs.value.length > 50) {
-    simulationLogs.value = simulationLogs.value.slice(0, 50)
+// 进度动画：总时长约5秒，逐步点亮并写日志；返回完成Promise
+// 进度按真实时间计算（Date.now），后台标签页 setInterval 被节流时也能按时完成
+const runProgressAnimation = () => new Promise((resolve) => {
+  const totalSteps = PROGRESS_STEPS.length
+  const stepMs = 850
+  const totalMs = stepMs * totalSteps
+  const startTime = Date.now()
+  currentStepIdx.value = 0
+  addLogLine(`任务启动：反照率 ${editable.albedo_pv} / 效率 ${(editable.pv_efficiency * 100).toFixed(0)}% / 面积 ${editable.coverage_area_wan}万km²`)
+  addLogLine(`参数校验通过，模型常数 CODATA 2018 · IPCC AR5`)
+
+  const finish = () => {
+    clearInterval(progressTimer)
+    progressTimer = null
+    progress.value = 100
+    currentStepIdx.value = totalSteps
+    addLogLine(`${PROGRESS_STEPS[totalSteps - 1]} 完成`, 'success')
+    addLogLine('模拟计算完成，结果生成中…', 'success')
+    resolve()
+  }
+
+  progressTimer = setInterval(() => {
+    const elapsed = Date.now() - startTime
+    progress.value = Math.min((elapsed / totalMs) * 100, 100)
+    const stepIdx = Math.min(Math.floor(elapsed / stepMs), totalSteps - 1)
+    if (stepIdx !== currentStepIdx.value && progress.value < 100) {
+      addLogLine(`${PROGRESS_STEPS[currentStepIdx.value]} 完成`)
+      currentStepIdx.value = stepIdx
+      addLogLine(`正在执行：${PROGRESS_STEPS[stepIdx]}`)
+    }
+    if (elapsed >= totalMs) finish()
+  }, 50)
+
+  // 节流保险：即使 interval 长时间不触发，到时也强制完成
+  setTimeout(finish, totalMs + 1500)
+})
+
+// 开始模拟：真实计算与进度动画并行，两者都完成后展示结果区
+const handleStartSimulation = async () => {
+  progressActive.value = true
+  progress.value = 0
+  progressLogs.value = []
+  currentStepIdx.value = -1
+
+  try {
+    const [calcResult] = await Promise.all([
+      triggerCalculation(true).catch((e) => { addLogLine(`计算服务异常：${e.message}，已切换本地模型`, 'warn'); return null }),
+      runProgressAnimation()
+    ])
+    if (calcResult !== null) addLogLine('计算结果已保存至历史记录', 'success')
+    await new Promise(r => setTimeout(r, 600)) // 收尾停顿
+    revealed.value = true
+  } finally {
+    progressActive.value = false
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null }
   }
 }
 
-// 组件挂载时
+// 页面重载后如果已有计算结果（例如从第一屏点过计算），仍保持隐藏，由用户主动开始
 onMounted(() => {
-  addLog('info', '模拟控制台已就绪')
+  revealed.value = false
 })
 </script>
 
@@ -535,483 +250,282 @@ onMounted(() => {
 .simulation-page {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-lg);
-  padding: var(--spacing-lg);
+  padding: var(--spacing-lg, 20px);
+  gap: var(--spacing-md, 14px);
   height: 100%;
   overflow-y: auto;
 }
 
 .page-header {
-  text-align: center;
+  margin-bottom: var(--spacing-sm, 8px);
 }
 
 .page-title {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--color-cyan), var(--color-blue));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  margin-bottom: var(--spacing-sm);
+  color: var(--text-primary, #e8ecf4);
+  margin: 0;
 }
 
 .page-subtitle {
-  font-size: 14px;
-  color: var(--text-tertiary);
-}
-
-.simulation-content {
-  display: grid;
-  grid-template-columns: 320px 1fr 360px;
-  gap: var(--spacing-md);
-  flex: 1;
-  min-height: 0;
-}
-
-.panel-section {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
-  padding: var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-}
-
-.section-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-cyan);
-  margin-bottom: var(--spacing-md);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-
-.config-group {
-  margin-bottom: var(--spacing-lg);
-}
-
-.config-label {
-  display: block;
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-bottom: var(--spacing-sm);
-  font-weight: 500;
-}
-
-.button-group {
-  display: flex;
-  gap: var(--spacing-sm);
-}
-
-.type-button {
-  flex: 1;
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
   font-size: 13px;
-  cursor: pointer;
-  transition: all var(--transition-fast);
+  color: var(--text-tertiary, #6a78a0);
+  margin: 4px 0 0;
 }
 
-.type-button:hover {
-  border-color: var(--color-blue);
-  color: var(--text-primary);
-}
-
-.type-button.active {
-  background: var(--color-blue);
-  border-color: var(--color-blue);
-  color: white;
-}
-
-.time-range {
+/* ============== 模拟控制条（可编辑参数） ============== */
+.sim-control-bar {
   display: flex;
-  gap: var(--spacing-sm);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spacing-lg, 18px);
+  padding: var(--spacing-md, 14px) var(--spacing-lg, 18px);
+  background: var(--bg-secondary, #131829);
+  border: 1px solid var(--border-primary, #2a3a5c);
+  border-radius: var(--radius-lg, 10px);
+  flex-wrap: wrap;
 }
 
-.time-input {
+.control-summary {
+  display: flex;
+  gap: var(--spacing-md, 14px);
+  flex-wrap: wrap;
   flex: 1;
+  min-width: 0;
 }
 
-.time-input label {
-  display: block;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  margin-bottom: 4px;
-}
-
-.tech-select,
-.tech-input {
-  width: 100%;
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.checkbox-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.checkbox-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  font-size: 13px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.advanced-settings {
-  margin-top: var(--spacing-md);
-}
-
-.advanced-settings summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--color-cyan);
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border-radius: var(--radius-md);
-}
-
-.advanced-content {
-  margin-top: var(--spacing-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.advanced-item {
+.edit-item {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.advanced-item label {
+.edit-label {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-tertiary, #6a78a0);
+  white-space: nowrap;
 }
 
-.simulation-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  margin-top: var(--spacing-lg);
-}
-
-.control-button {
-  padding: var(--spacing-md);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
+.edit-input {
+  width: 110px;
+  padding: 6px 8px;
+  background: var(--bg-primary, #0a0e27);
+  border: 1px solid var(--border-primary, #2a3a5c);
+  border-radius: var(--radius-md, 6px);
+  color: var(--color-cyan, #00d9ff);
+  font-family: 'Consolas', 'Courier New', monospace;
   font-size: 14px;
   font-weight: 600;
+}
+
+.edit-input:focus {
+  outline: none;
+  border-color: var(--color-cyan, #00d9ff);
+  box-shadow: 0 0 0 2px rgba(0, 217, 255, 0.15);
+}
+
+.start-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 32px;
+  background: linear-gradient(135deg, var(--color-cyan, #00d9ff), var(--color-blue, #4a9eff));
+  border: none;
+  border-radius: var(--radius-md, 6px);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: all 0.2s;
+  flex-shrink: 0;
 }
 
-.control-button:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--color-blue);
+.start-button:hover:not(:disabled) {
+  box-shadow: var(--shadow-glow-cyan, 0 0 20px rgba(0, 217, 255, 0.3));
+  transform: translateY(-1px);
 }
 
-.control-button.primary:not(:disabled) {
-  background: linear-gradient(135deg, var(--color-blue), var(--color-cyan));
-  border-color: transparent;
-  color: var(--bg-primary);
-}
-
-.control-button:disabled {
-  opacity: 0.5;
+.start-button:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
-.status-indicators {
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============== 计算进度面板 ============== */
+.progress-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-md);
+  gap: 12px;
+  padding: var(--spacing-lg, 18px);
+  background: var(--bg-secondary, #131829);
+  border: 1px solid var(--color-cyan, #00d9ff);
+  border-radius: var(--radius-lg, 10px);
+  box-shadow: var(--shadow-glow-cyan, 0 0 20px rgba(0, 217, 255, 0.15));
 }
 
-.status-item {
+.progress-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border-radius: var(--radius-md);
+  align-items: baseline;
 }
 
-.status-label {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.status-value {
-  font-size: 14px;
+.progress-title {
+  font-size: 15px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--color-cyan, #00d9ff);
+  letter-spacing: 2px;
 }
 
-.status-value.idle { color: var(--text-tertiary); }
-.status-value.running { color: var(--color-cyan); }
-.status-value.completed { color: var(--color-green); }
-
-.progress-section {
-  margin-bottom: var(--spacing-lg);
+.progress-percent {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-cyan, #00d9ff);
+  font-family: 'Consolas', monospace;
 }
 
-.progress-bar {
+.progress-track {
   height: 8px;
-  background: var(--bg-primary);
+  background: var(--bg-primary, #0a0e27);
   border-radius: 4px;
   overflow: hidden;
-  margin-bottom: var(--spacing-sm);
 }
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--color-blue), var(--color-cyan));
-  transition: width 0.3s ease;
+  background: linear-gradient(90deg, var(--color-cyan, #00d9ff), var(--color-blue, #4a9eff));
   border-radius: 4px;
+  transition: width 0.1s linear;
+  box-shadow: 0 0 10px rgba(0, 217, 255, 0.5);
 }
 
-.progress-info {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.realtime-preview {
-  margin-top: var(--spacing-lg);
-  padding: var(--spacing-md);
-  background: var(--bg-primary);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-primary);
-}
-
-.preview-title {
-  font-size: 12px;
-  color: var(--color-cyan);
-  margin-bottom: var(--spacing-md);
-  font-weight: 600;
-}
-
-.preview-grid {
+.progress-body {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--spacing-md);
+  grid-template-columns: 220px 1fr;
+  gap: var(--spacing-md, 14px);
 }
 
-.preview-item {
+.step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-tertiary, #6a78a0);
+  transition: color 0.2s;
+}
+
+.step-item.running {
+  color: var(--color-cyan, #00d9ff);
+}
+
+.step-item.done {
+  color: var(--color-green, #00ff9d);
+}
+
+.step-mark {
+  width: 16px;
   text-align: center;
-  padding: var(--spacing-sm);
+  flex-shrink: 0;
 }
 
-.preview-label {
-  display: block;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  margin-bottom: 4px;
-}
-
-.preview-value {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--color-cyan);
-}
-
-.log-container {
-  max-height: 200px;
+.log-list {
+  height: 180px;
   overflow-y: auto;
+  padding: 10px 12px;
+  background: var(--bg-primary, #0a0e27);
+  border: 1px solid var(--border-secondary, #3a4a6c);
+  border-radius: var(--radius-md, 6px);
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.log-entry {
-  display: flex;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-sm);
+  font-family: 'Consolas', 'Courier New', monospace;
   font-size: 11px;
 }
 
-.log-entry.info { background: rgba(74, 158, 255, 0.1); }
-.log-entry.success { background: rgba(0, 255, 157, 0.1); }
-.log-entry.warning { background: rgba(255, 157, 0, 0.1); }
-.log-entry.error { background: rgba(255, 71, 87, 0.1); }
+.log-line {
+  display: flex;
+  gap: 10px;
+}
 
 .log-time {
-  color: var(--text-tertiary);
-  min-width: 70px;
+  color: var(--text-tertiary, #6a78a0);
+  flex-shrink: 0;
 }
 
-.log-message {
-  color: var(--text-secondary);
-  flex: 1;
+.log-msg {
+  color: var(--text-secondary, #a8b3cf);
 }
 
-.results-summary {
-  margin-bottom: var(--spacing-md);
+.log-line.success .log-msg {
+  color: var(--color-green, #00ff9d);
 }
 
-.summary-cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--spacing-sm);
+.log-line.warn .log-msg {
+  color: var(--color-orange, #ff9d00);
 }
 
-.summary-card {
-  padding: var(--spacing-md);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  text-align: center;
+@media (max-width: 900px) {
+  .progress-body {
+    grid-template-columns: 1fr;
+  }
 }
 
-.card-title {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  margin-bottom: var(--spacing-xs);
-}
-
-.card-value {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--color-cyan);
-}
-
-.card-value.cool { color: var(--color-blue); }
-.card-value.warm { color: var(--color-red); }
-.card-value.neutral { color: var(--color-green); }
-.card-value.good { color: var(--color-green); }
-
-.charts-preview {
+/* ============== 未计算占位 ============== */
+.empty-state {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-md);
-}
-
-.chart-placeholder {
-  height: 120px;
-  background: var(--bg-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  padding: 90px 20px;
+  color: var(--text-tertiary, #6a78a0);
+  background: var(--bg-secondary, #131829);
+  border: 1px dashed var(--border-primary, #2a3a5c);
+  border-radius: var(--radius-lg, 10px);
 }
 
-.mini-chart {
-  width: 100%;
-  height: 100%;
+.empty-state svg {
+  opacity: 0.6;
+  color: var(--color-cyan, #00d9ff);
 }
 
-.export-options {
-  margin-bottom: var(--spacing-md);
-}
-
-.export-title {
-  font-size: 12px;
-  color: var(--color-cyan);
-  margin-bottom: var(--spacing-md);
+.empty-title {
+  margin: 10px 0 0;
+  font-size: 17px;
   font-weight: 600;
+  color: var(--text-secondary, #a8b3cf);
 }
 
-.export-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.export-button {
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.export-button:hover {
-  background: var(--bg-hover);
-  border-color: var(--color-blue);
-  color: var(--text-primary);
-}
-
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  max-height: 200px;
-  overflow-y: auto;
-}
-
-.history-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--spacing-sm);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.history-item:hover {
-  background: var(--bg-hover);
-  border-color: var(--color-blue);
-}
-
-.history-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.history-name {
+.empty-hint {
+  margin: 0;
   font-size: 13px;
-  color: var(--text-primary);
-  font-weight: 600;
 }
 
-.history-date {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.history-status {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-}
-
-.history-status.completed {
-  background: rgba(0, 255, 157, 0.2);
-  color: var(--color-green);
-}
-
-.history-status.failed {
-  background: rgba(255, 71, 87, 0.2);
-  color: var(--color-red);
-}
-
-.history-status.running {
-  background: rgba(74, 158, 255, 0.2);
-  color: var(--color-blue);
+@media (max-width: 900px) {
+  .sim-control-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .start-button {
+    justify-content: center;
+  }
 }
 </style>

@@ -1,3 +1,4 @@
+# EBM 计算服务 (real_api.py, 端口 8001)
 fastapi==0.104.1
 uvicorn==0.24.0
 pydantic==2.5.0
@@ -5,4 +6,9 @@ numpy==1.24.3
 scipy==1.11.4
 matplotlib==3.8.2
 python-multipart==0.0.6
-cors==1.0.1
+
+# 数据服务 (mysql_api.py, 端口 5000)
+flask==3.0.0
+flask-cors==4.0.0
+pymysql==1.1.0
+cryptography>=41.0.0  # pymysql caching_sha2_password 认证所需

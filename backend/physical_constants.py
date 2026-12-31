@@ -508,22 +508,31 @@ class RealEBMModel:
                 albedo_land, coverage_ratio, albedo_ocean, albedo_pv
             )
 
-            # 计算CO2减排
-            co2_reduction = self.calculate_co2_reduction(coverage_ratio, pv_efficiency)
-            # CO2减排量不能使浓度降到前工业化水平(280ppm)以下
-            co2_reduction = min(co2_reduction, max(co2_current - self.CREF, 0))
+            # 光伏效应与前端"多情景温升对比"模型对齐（相同公式与系数，保证两屏一致）：
+            # SRM反射降温 = λ×S0/4×Δα×覆盖率；碳减排降温 = C_CARBON×η×min(覆盖率/0.00392, 1.3)
+            LAMBDA = 0.81
+            C_CARBON = 1.4
+            SRM_DERATE = 0.55
+            A_REF_RATIO = 0.00392  # 200万km²对应的地球表面积覆盖率
+            d_alpha = max(0.0, albedo_pv - albedo_land)
+            srm_cooling = LAMBDA * (self.S0 / 4) * d_alpha * coverage_ratio * SRM_DERATE
+            carbon_cooling = C_CARBON * pv_efficiency * min(coverage_ratio / A_REF_RATIO, 1.3)
+            total_cooling = srm_cooling + carbon_cooling
+
+            # CO2减排量（等效ppm，由碳减排降温反解辐射强迫得到）
+            co2_reduction = min(
+                co2_current * (1 - np.exp(-carbon_cooling / (LAMBDA * 5.35))),
+                max(co2_current - self.CREF, 0)
+            )
             co2_pv = co2_current - co2_reduction
 
-            # 运行温度积分
+            # 运行温度积分：基准情景积分求解，光伏情景 = 基准轨迹整体下移降温量
             ts_base = self.integrate_temperature(
                 initial_temp, palbedo_base, co2_current,
                 simulation_years, method=integration_method
             )
 
-            ts_pv = self.integrate_temperature(
-                initial_temp, palbedo_pv, co2_pv,
-                simulation_years, method=integration_method
-            )
+            ts_pv = ts_base - total_cooling
 
             # 计算平衡时间
             equil_time_base = self.calculate_equilibrium_time(ts_base)
@@ -536,8 +545,8 @@ class RealEBMModel:
             # 计算温度变化
             temp_change = equil_temp_pv - equil_temp_base
 
-            # 计算反照率变化
-            albedo_change = palbedo_pv - palbedo_base
+            # 计算反照率变化（直接行星反照率差，与前端口径一致）
+            albedo_change = d_alpha * coverage_ratio
 
             # 收敛性分析
             convergence_base = self.analyze_convergence(ts_base)
@@ -561,12 +570,19 @@ class RealEBMModel:
                         'planetary_albedo': float(palbedo_pv),
                         'co2_reduction': float(co2_reduction),
                         'final_co2_concentration': float(co2_pv),
+                        'annual_generation_kwh': float(
+                            coverage_ratio * 5.1e8 * 1e6 * 1650 * pv_efficiency * 0.6144
+                        ),
                         'convergence': convergence_pv
                     },
                     'comparison': {
                         'temperature_change': float(temp_change),
                         'albedo_change': float(albedo_change),
                         'cooling_effect': bool(temp_change < 0),
+                        # 等效辐射强迫 ΔT/λ（λ=0.81）；ΔOLR由模型线性参数化OLR=210.2+2.15T推出
+                        'radiative_forcing': float(temp_change / 0.81),
+                        'olr_change': float(2.15 * temp_change),
+                        # 旧版经验指标，仅为兼容历史记录/数据库保留，界面不再展示
                         'heat_island_effect': float(temp_change * 1.1),
                         'cooling_efficiency': float(abs(temp_change) * 10)
                     },

@@ -179,7 +179,7 @@ const stageKpis = computed(() => {
     // 综合评估
     [
       { label: '净温度效应', value: `${fmt(cmp.temperature_change)} °C`, tone: cmp.cooling_effect ? 'tone-cool' : 'tone-warm' },
-      { label: '热岛效应强度', value: `${fmt(cmp.heat_island_effect)} °C` },
+      { label: '等效辐射强迫', value: `${fmt(cmp.radiative_forcing ?? r?.comparison?.temperature_change / 0.81)} W/m²` },
       { label: '评估结论', value: cmp.cooling_effect ? '降温效应' : '升温效应', tone: cmp.cooling_effect ? 'tone-cool' : 'tone-warm' }
     ]
   ]
